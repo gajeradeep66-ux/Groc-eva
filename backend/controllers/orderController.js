@@ -47,7 +47,7 @@ const addOrderItems = async (req, res) => {
             <p>Total: $${Number(totalAmount).toFixed(2)}</p>
             <p>Thank you for shopping with Groc-eva!</p>
         `;
-        await sendEmail({ email: req.user.email, subject: 'Groc-eva - Order Confirmation', message });
+        sendEmail({ email: req.user.email, subject: 'Groc-eva - Order Confirmation', message }).catch(err => console.error("[Mail System Error]:", err.message));
 
         res.status(201).json(createdOrder);
     } catch (error) {

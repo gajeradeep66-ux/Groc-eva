@@ -27,11 +27,11 @@ const register = async (req, res) => {
                 <p>Your one-time verification/discount OTP is: <strong>${otp}</strong></p>
             `;
 
-            await sendEmail({
+            sendEmail({
                 email: user.email,
                 subject: 'Welcome to Groc-eva - Your OTP',
                 message
-            });
+            }).catch(err => console.error("[Mail System Error]:", err.message));
 
             res.status(201).json({
                 _id: user._id,
