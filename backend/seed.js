@@ -753,8 +753,8 @@ const importData = async () => {
         console.log('Syncing MongoDB database seed products...');
 
         // Ensure default admin user exists from env variables
-        const adminEmail = process.env.ADMIN_EMAIL || 'admin@groceva.com';
-        const adminPassword = process.env.ADMIN_PASSWORD || 'admin#4545';
+        const adminEmail = process.env.ADMIN_EMAIL;
+        const adminPassword = process.env.ADMIN_PASSWORD;
 
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(adminPassword, salt);
