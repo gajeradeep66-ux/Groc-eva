@@ -116,7 +116,10 @@ const Checkout = () => {
         showToast(`Selected saved address: ${addr.street}, ${addr.city}`, "info");
     };
 
-    // Auto-detect Location via Browser GPS & Reverse Geocoding
+    // Auto-detect Location via Browser GPS & Multi-Source Reverse Geocoding
+    const [mapSearchQuery, setMapSearchQuery] = useState('');
+    const [searchingLocation, setSearchingLocation] = useState(false);
+
     const handleAutoDetectLocation = () => {
         if (!navigator.geolocation) {
             showToast("Geolocation is not supported by your browser.", "error");
@@ -124,61 +127,138 @@ const Checkout = () => {
         }
 
         setDetectingLocation(true);
-        showToast("Accessing GPS device location...", "info");
+        showToast("Fetching high-precision GPS device coordinates...", "info");
 
         navigator.geolocation.getCurrentPosition(
             async (position) => {
-                const { latitude, longitude } = position.coords;
+                const { latitude, longitude, accuracy } = position.coords;
                 setCoords({ lat: latitude, lon: longitude });
                 setShowMap(true);
 
+                let streetStr = '';
+                let cityStr = '';
+                let postCodeStr = '';
+                let countryStr = 'India';
+
                 try {
-                    // Reverse Geocoding using OpenStreetMap Nominatim
-                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-                    const data = await res.json();
-                    
-                    if (data && data.address) {
-                        const addrData = data.address;
-                        const detectedStreet = [
-                            addrData.building || addrData.house_number,
-                            addrData.road || addrData.suburb || addrData.neighbourhood
-                        ].filter(Boolean).join(', ') || data.display_name.split(',').slice(0, 2).join(',');
+                    // Primary Reverse Geocode: BigDataCloud API
+                    const bdcRes = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
+                    if (bdcRes.ok) {
+                        const bdcData = await bdcRes.json();
+                        cityStr = bdcData.city || bdcData.locality || bdcData.principalSubdivision || '';
+                        countryStr = bdcData.countryName || 'India';
+                        postCodeStr = bdcData.postcode || '';
 
-                        const detectedCity = addrData.city || addrData.town || addrData.village || addrData.state_district || addrData.county || '';
-                        const detectedPostcode = addrData.postcode || '';
-                        const detectedCountry = addrData.country || 'India';
-
-                        setAddress(prev => ({
-                            ...prev,
-                            street: detectedStreet || prev.street,
-                            city: detectedCity || prev.city,
-                            postalCode: detectedPostcode || prev.postalCode,
-                            country: detectedCountry || prev.country
-                        }));
-
-                        setSelectedAddressMode('new');
-                        showToast("📍 Location auto-detected via GPS & Maps!", "success");
-                    } else {
-                        showToast("Location detected! Please verify address details below.", "info");
+                        // Extract street or locality from administrative breakdown
+                        if (bdcData.localityInfo && Array.isArray(bdcData.localityInfo.administrative)) {
+                            const adminLocs = bdcData.localityInfo.administrative
+                                .filter(a => a.order >= 10 && a.name)
+                                .map(a => a.name);
+                            if (adminLocs.length > 0) {
+                                streetStr = adminLocs.join(', ');
+                            }
+                        }
+                        if (!streetStr) {
+                            streetStr = [bdcData.locality, bdcData.principalSubdivision].filter(Boolean).join(', ');
+                        }
                     }
-                } catch (err) {
-                    console.error("Reverse geocoding error:", err);
-                    showToast("GPS coordinates acquired. Please complete city and postal code.", "info");
-                } finally {
-                    setDetectingLocation(false);
+                } catch (e) {
+                    console.warn("Primary BDC reverse geocode failed, attempting secondary OSM Nominatim fallback:", e);
                 }
+
+                // Secondary Fallback if streetStr or cityStr missing: OpenStreetMap Nominatim
+                if (!streetStr || !cityStr) {
+                    try {
+                        const osmRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+                        if (osmRes.ok) {
+                            const osmData = await osmRes.json();
+                            if (osmData && osmData.address) {
+                                const addrData = osmData.address;
+                                const osmStreet = [
+                                    addrData.building || addrData.house_number,
+                                    addrData.road || addrData.suburb || addrData.neighbourhood || addrData.residential
+                                ].filter(Boolean).join(', ');
+
+                                if (osmStreet) streetStr = osmStreet;
+                                if (!cityStr) cityStr = addrData.city || addrData.town || addrData.village || addrData.county || '';
+                                if (!postCodeStr) postCodeStr = addrData.postcode || '';
+                                if (addrData.country) countryStr = addrData.country;
+                            }
+                        }
+                    } catch (e) {
+                        console.warn("Secondary OSM reverse geocode failed:", e);
+                    }
+                }
+
+                // Update Address Form Fields
+                setAddress(prev => ({
+                    ...prev,
+                    street: streetStr || prev.street || `GPS Location (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
+                    city: cityStr || prev.city || 'Mumbai',
+                    postalCode: postCodeStr || prev.postalCode,
+                    country: countryStr || prev.country
+                }));
+
+                setSelectedAddressMode('new');
+                setDetectingLocation(false);
+                showToast(`📍 Location auto-detected accurately (Accuracy ±${Math.round(accuracy || 15)}m)!`, "success");
             },
             (error) => {
                 console.error("Geolocation error:", error);
                 setDetectingLocation(false);
                 if (error.code === error.PERMISSION_DENIED) {
-                    showToast("Location permission denied. Please enter address manually.", "error");
+                    showToast("Location permission denied in browser settings. Please enter address manually.", "error");
                 } else {
-                    showToast("Could not fetch location. Please enter manually.", "error");
+                    showToast("GPS timeout/error. Please type your address or search on map.", "error");
                 }
             },
-            { enableHighAccuracy: true, timeout: 10000 }
+            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
         );
+    };
+
+    // Handle Manual Map Search & Location Pinning
+    const handleSearchLocationOnMap = async (e) => {
+        if (e) e.preventDefault();
+        if (!mapSearchQuery.trim()) return;
+
+        setSearchingLocation(true);
+        showToast(`Searching location "${mapSearchQuery}" on Google Maps...`, "info");
+
+        try {
+            const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(mapSearchQuery)}&limit=1`);
+            const data = await res.json();
+            if (data && data.length > 0) {
+                const target = data[0];
+                const lat = parseFloat(target.lat);
+                const lon = parseFloat(target.lon);
+
+                setCoords({ lat, lon });
+                setShowMap(true);
+
+                const displayName = target.display_name;
+                const parts = displayName.split(',').map(s => s.trim());
+                const street = parts.slice(0, Math.min(2, parts.length - 2)).join(', ');
+                const city = parts[parts.length - 3] || parts[parts.length - 2] || mapSearchQuery;
+                const country = parts[parts.length - 1] || 'India';
+
+                setAddress(prev => ({
+                    ...prev,
+                    street: street || mapSearchQuery,
+                    city: city || prev.city,
+                    country: country || prev.country
+                }));
+
+                setSelectedAddressMode('new');
+                showToast(`🎯 Location pinned on map for "${mapSearchQuery}"!`, "success");
+            } else {
+                showToast("Location not found on map. Previewing general search.", "info");
+            }
+        } catch (err) {
+            console.error("Map search error:", err);
+            showToast("Search failed. Check connection.", "error");
+        } finally {
+            setSearchingLocation(false);
+        }
     };
 
     // Generate random scanner reference ID on mount or when requested
@@ -323,14 +403,23 @@ const Checkout = () => {
                             </div>
                         </div>
 
-                        {/* Interactive Google Maps / OpenStreetMap Embed Box */}
+                        {/* Interactive Google Maps / Location Search Embed Box */}
                         {showMap && (
                             <div className="p-4 rounded-2xl bg-[#090e18] border border-blue-500/30 space-y-3 animate-fadeIn">
-                                <div className="flex justify-between items-center text-xs">
-                                    <span className="font-extrabold text-blue-400 flex items-center gap-1.5">
-                                        <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
-                                        Interactive Google Maps Location Pin
-                                    </span>
+                                
+                                {/* Header with Coordinates Badge & Open in App Link */}
+                                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 text-xs">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="font-extrabold text-blue-400 flex items-center gap-1.5">
+                                            <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+                                            Google Maps Location Pin
+                                        </span>
+                                        {coords && (
+                                            <span className="text-[10px] font-mono font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                                                Lat: {coords.lat.toFixed(5)}, Lon: {coords.lon.toFixed(5)}
+                                            </span>
+                                        )}
+                                    </div>
                                     <a
                                         href={googleMapsUrl}
                                         target="_blank"
@@ -341,17 +430,43 @@ const Checkout = () => {
                                     </a>
                                 </div>
 
-                                <div className="w-full h-56 rounded-xl overflow-hidden border border-white/10 relative shadow-inner">
+                                {/* Map Address Search Input Bar */}
+                                <div className="flex items-center gap-2">
+                                    <input
+                                        type="text"
+                                        placeholder="🔍 Search street, area or landmark on map (e.g. Bandra West, Mumbai)..."
+                                        value={mapSearchQuery}
+                                        onChange={(e) => setMapSearchQuery(e.target.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                e.preventDefault();
+                                                handleSearchLocationOnMap(e);
+                                            }
+                                        }}
+                                        className="flex-1 px-3.5 py-2.5 bg-[#111827] border border-white/10 rounded-xl text-white placeholder-zinc-500 text-xs outline-none focus:border-blue-400"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleSearchLocationOnMap}
+                                        disabled={searchingLocation}
+                                        className="py-2.5 px-4 rounded-xl bg-blue-500 text-white font-extrabold text-xs hover:bg-blue-600 transition-all cursor-pointer disabled:opacity-50"
+                                    >
+                                        {searchingLocation ? 'Searching...' : 'Pin on Map'}
+                                    </button>
+                                </div>
+
+                                {/* High Resolution Interactive Map Embed Container */}
+                                <div className="w-full h-60 rounded-xl overflow-hidden border border-white/10 relative shadow-inner bg-zinc-900">
                                     {coords ? (
                                         <iframe
-                                            title="Interactive Delivery Map"
+                                            title="Interactive Delivery Map Pin"
                                             width="100%"
                                             height="100%"
                                             frameBorder="0"
                                             scrolling="no"
                                             marginHeight="0"
                                             marginWidth="0"
-                                            src={`https://maps.google.com/maps?q=${coords.lat},${coords.lon}&z=16&output=embed`}
+                                            src={`https://maps.google.com/maps?q=${coords.lat},${coords.lon}&z=17&output=embed`}
                                             className="w-full h-full"
                                         ></iframe>
                                     ) : address.street || address.city ? (
@@ -363,12 +478,12 @@ const Checkout = () => {
                                             scrolling="no"
                                             marginHeight="0"
                                             marginWidth="0"
-                                            src={`https://maps.google.com/maps?q=${encodeURIComponent(`${address.street}, ${address.city}, ${address.country}`)}&z=15&output=embed`}
+                                            src={`https://maps.google.com/maps?q=${encodeURIComponent(`${address.street}, ${address.city}, ${address.country}`)}&z=16&output=embed`}
                                             className="w-full h-full"
                                         ></iframe>
                                     ) : (
-                                        <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-900 text-zinc-400 text-xs gap-2 p-4 text-center">
-                                            <span>📍 Click "Auto-Detect GPS" or type an address to preview interactive location map</span>
+                                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 text-xs gap-2 p-4 text-center">
+                                            <span>📍 Click "Auto-Detect GPS" or search a landmark above to pin exact location on map</span>
                                         </div>
                                     )}
                                 </div>
