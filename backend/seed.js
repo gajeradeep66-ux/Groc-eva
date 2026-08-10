@@ -752,15 +752,18 @@ const importData = async () => {
     try {
         console.log('Syncing MongoDB database seed products...');
 
-        // Ensure default admin user exists
+        // Ensure default admin user exists from env variables
+        const adminEmail = process.env.ADMIN_EMAIL || 'admin@groceva.com';
+        const adminPassword = process.env.ADMIN_PASSWORD || 'admin#4545';
+
         const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash('admin#4545', salt);
+        const hashedPassword = await bcrypt.hash(adminPassword, salt);
 
         await User.findOneAndUpdate(
-            { email: 'admin@groceva.com' },
+            { email: adminEmail },
             {
                 name: 'Admin User',
-                email: 'admin@groceva.com',
+                email: adminEmail,
                 password: hashedPassword,
                 role: 'admin'
             },
