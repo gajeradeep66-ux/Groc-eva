@@ -137,7 +137,7 @@ const ProductCard = ({ product }) => {
                                 >
                                     -
                                 </button>
-                                <span className="text-white font-black text-xs px-1 min-w-[18px] text-center">
+                                <span className="text-white font-black text-xs px-1 min-w-4.5 text-center">
                                     {currentQty}
                                 </span>
                                 <button
