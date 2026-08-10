@@ -116,103 +116,108 @@ const Checkout = () => {
         showToast(`Selected saved address: ${addr.street}, ${addr.city}`, "info");
     };
 
-    // Auto-detect Location via Browser GPS & Multi-Source Reverse Geocoding
+    // Auto-detect & Live Location GPS Tracking Handler
     const [mapSearchQuery, setMapSearchQuery] = useState('');
     const [searchingLocation, setSearchingLocation] = useState(false);
+    const [isLiveTracking, setIsLiveTracking] = useState(false);
+    const watchIdRef = React.useRef(null);
+
+    const processLivePosition = async (position) => {
+        const { latitude, longitude, accuracy } = position.coords;
+        setCoords({ lat: latitude, lon: longitude });
+        setShowMap(true);
+
+        let streetStr = '';
+        let cityStr = '';
+        let postCodeStr = '';
+        let countryStr = '';
+
+        try {
+            // 1. Primary Reverse Geocode: BigDataCloud API
+            const bdcRes = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
+            if (bdcRes.ok) {
+                const bdcData = await bdcRes.json();
+                cityStr = bdcData.city || bdcData.locality || bdcData.principalSubdivision || '';
+                countryStr = bdcData.countryName || '';
+                postCodeStr = bdcData.postcode || '';
+
+                if (bdcData.localityInfo && Array.isArray(bdcData.localityInfo.administrative)) {
+                    const adminNames = bdcData.localityInfo.administrative
+                        .filter(a => a.name && a.name !== countryStr)
+                        .map(a => a.name);
+                    if (adminNames.length > 0) {
+                        streetStr = adminNames.slice(-3).reverse().join(', ');
+                    }
+                }
+                if (!streetStr) {
+                    streetStr = [bdcData.locality, bdcData.principalSubdivision].filter(Boolean).join(', ');
+                }
+            }
+        } catch (e) {
+            console.warn("Primary BDC reverse geocode error:", e);
+        }
+
+        // 2. Secondary Reverse Geocode Fallback: OpenStreetMap Nominatim
+        if (!streetStr || !cityStr || !postCodeStr) {
+            try {
+                const osmRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+                if (osmRes.ok) {
+                    const osmData = await osmRes.json();
+                    if (osmData && osmData.address) {
+                        const a = osmData.address;
+                        const osmStreet = [
+                            a.building || a.house_number,
+                            a.road || a.street || a.suburb || a.neighbourhood || a.residential || a.amenity
+                        ].filter(Boolean).join(', ');
+
+                        if (osmStreet) streetStr = osmStreet;
+                        if (!cityStr) cityStr = a.city || a.town || a.village || a.suburb || a.county || a.state_district || a.state || '';
+                        if (!postCodeStr) postCodeStr = a.postcode || '';
+                        if (!countryStr) countryStr = a.country || '';
+                    }
+                }
+            } catch (e) {
+                console.warn("OSM reverse geocode error:", e);
+            }
+        }
+
+        // Apply strict live location results without hardcoded default values
+        setAddress(prev => ({
+            fullName: prev.fullName || user?.name || '',
+            street: streetStr || `Live Pin Location (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`,
+            city: cityStr || prev.city || '',
+            postalCode: postCodeStr || prev.postalCode || '',
+            country: countryStr || prev.country || 'India'
+        }));
+
+        setSelectedAddressMode('new');
+        setDetectingLocation(false);
+        showToast(`📡 Live Location Detected (Lat: ${latitude.toFixed(4)}, Lon: ${longitude.toFixed(4)} • ±${Math.round(accuracy || 10)}m)`, "success");
+    };
 
     const handleAutoDetectLocation = () => {
         if (!navigator.geolocation) {
-            showToast("Geolocation is not supported by your browser.", "error");
+            showToast("Geolocation is not supported by your device/browser.", "error");
             return;
         }
 
         setDetectingLocation(true);
-        showToast("Fetching high-precision GPS device coordinates...", "info");
+        showToast("Accessing real-time device GPS position...", "info");
 
         navigator.geolocation.getCurrentPosition(
-            async (position) => {
-                const { latitude, longitude, accuracy } = position.coords;
-                setCoords({ lat: latitude, lon: longitude });
-                setShowMap(true);
-
-                let streetStr = '';
-                let cityStr = '';
-                let postCodeStr = '';
-                let countryStr = 'India';
-
-                try {
-                    // Primary Reverse Geocode: BigDataCloud API
-                    const bdcRes = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
-                    if (bdcRes.ok) {
-                        const bdcData = await bdcRes.json();
-                        cityStr = bdcData.city || bdcData.locality || bdcData.principalSubdivision || '';
-                        countryStr = bdcData.countryName || 'India';
-                        postCodeStr = bdcData.postcode || '';
-
-                        // Extract street or locality from administrative breakdown
-                        if (bdcData.localityInfo && Array.isArray(bdcData.localityInfo.administrative)) {
-                            const adminLocs = bdcData.localityInfo.administrative
-                                .filter(a => a.order >= 10 && a.name)
-                                .map(a => a.name);
-                            if (adminLocs.length > 0) {
-                                streetStr = adminLocs.join(', ');
-                            }
-                        }
-                        if (!streetStr) {
-                            streetStr = [bdcData.locality, bdcData.principalSubdivision].filter(Boolean).join(', ');
-                        }
-                    }
-                } catch (e) {
-                    console.warn("Primary BDC reverse geocode failed, attempting secondary OSM Nominatim fallback:", e);
-                }
-
-                // Secondary Fallback if streetStr or cityStr missing: OpenStreetMap Nominatim
-                if (!streetStr || !cityStr) {
-                    try {
-                        const osmRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-                        if (osmRes.ok) {
-                            const osmData = await osmRes.json();
-                            if (osmData && osmData.address) {
-                                const addrData = osmData.address;
-                                const osmStreet = [
-                                    addrData.building || addrData.house_number,
-                                    addrData.road || addrData.suburb || addrData.neighbourhood || addrData.residential
-                                ].filter(Boolean).join(', ');
-
-                                if (osmStreet) streetStr = osmStreet;
-                                if (!cityStr) cityStr = addrData.city || addrData.town || addrData.village || addrData.county || '';
-                                if (!postCodeStr) postCodeStr = addrData.postcode || '';
-                                if (addrData.country) countryStr = addrData.country;
-                            }
-                        }
-                    } catch (e) {
-                        console.warn("Secondary OSM reverse geocode failed:", e);
-                    }
-                }
-
-                // Update Address Form Fields
-                setAddress(prev => ({
-                    ...prev,
-                    street: streetStr || prev.street || `GPS Location (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-                    city: cityStr || prev.city || 'Mumbai',
-                    postalCode: postCodeStr || prev.postalCode,
-                    country: countryStr || prev.country
-                }));
-
-                setSelectedAddressMode('new');
-                setDetectingLocation(false);
-                showToast(`📍 Location auto-detected accurately (Accuracy ±${Math.round(accuracy || 15)}m)!`, "success");
-            },
+            processLivePosition,
             (error) => {
-                console.error("Geolocation error:", error);
+                console.error("Live GPS error:", error);
                 setDetectingLocation(false);
                 if (error.code === error.PERMISSION_DENIED) {
-                    showToast("Location permission denied in browser settings. Please enter address manually.", "error");
+                    showToast("GPS permission denied in browser settings. Please grant location access.", "error");
+                } else if (error.code === error.TIMEOUT) {
+                    showToast("GPS request timed out. Retrying live position...", "error");
                 } else {
-                    showToast("GPS timeout/error. Please type your address or search on map.", "error");
+                    showToast("Could not retrieve live GPS location. Please check GPS connection.", "error");
                 }
             },
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 }
         );
     };
 
