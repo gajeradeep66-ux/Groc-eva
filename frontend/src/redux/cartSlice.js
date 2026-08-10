@@ -9,14 +9,24 @@ const cartSlice = createSlice({
     initialState,
     reducers: {
         addToCart: (state, action) => {
-            const item = action.payload;
-            const existItem = state.cartItems.find((x) => x.productId === item.productId);
-            if (existItem) {
-                state.cartItems = state.cartItems.map((x) =>
-                    x.productId === existItem.productId ? item : x
-                );
+            const newItem = action.payload;
+            const addedQty = Number(newItem.qty) || 1;
+            const existItemIndex = state.cartItems.findIndex((x) => x.productId === newItem.productId);
+
+            if (existItemIndex !== -1) {
+                if (newItem.isDirectQty) {
+                    state.cartItems[existItemIndex].qty = addedQty;
+                } else {
+                    state.cartItems[existItemIndex].qty = (Number(state.cartItems[existItemIndex].qty) || 0) + addedQty;
+                }
+                if (newItem.imageUrl) state.cartItems[existItemIndex].imageUrl = newItem.imageUrl;
+                if (newItem.price) state.cartItems[existItemIndex].price = newItem.price;
+                if (newItem.name) state.cartItems[existItemIndex].name = newItem.name;
             } else {
-                state.cartItems.push(item);
+                state.cartItems.push({
+                    ...newItem,
+                    qty: addedQty
+                });
             }
             localStorage.setItem('cartItems', JSON.stringify(state.cartItems));
         },
