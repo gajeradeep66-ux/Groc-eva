@@ -2,6 +2,7 @@ import React, { useEffect, useContext, useState } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl } from '../config/api';
 
 const AdminOrders = () => {
     const { user } = useContext(AuthContext);
