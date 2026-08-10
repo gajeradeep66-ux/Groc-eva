@@ -5,7 +5,7 @@ const { sendEmail } = require('../utils/sendEmail');
 
 const register = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, email, password, avatar } = req.body;
         const normalizedEmail = email ? email.toLowerCase().trim() : '';
 
         const userExists = await User.findOne({ email: normalizedEmail });
@@ -14,7 +14,12 @@ const register = async (req, res) => {
         const salt = await bcrypt.genSalt(10);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        const user = await User.create({ name: name ? name.trim() : '', email: normalizedEmail, password: hashedPassword });
+        const user = await User.create({ 
+            name: name ? name.trim() : '', 
+            email: normalizedEmail, 
+            password: hashedPassword,
+            avatar: avatar || ''
+        });
 
         if (user) {
             // Generate a mock OTP
@@ -38,6 +43,7 @@ const register = async (req, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                avatar: user.avatar || '',
                 token: jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '30d' }),
                 otp
             });
@@ -48,9 +54,9 @@ const register = async (req, res) => {
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
-    };
+};
 
-    const login = async (req, res) => {
+const login = async (req, res) => {
     try {
         const { email, password } = req.body;
         const normalizedEmail = email ? email.toLowerCase().trim() : '';
@@ -63,6 +69,7 @@ const register = async (req, res) => {
                 name: user.name,
                 email: user.email,
                 role: user.role,
+                avatar: user.avatar || '',
                 token: jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '30d' })
             });
         } else {
@@ -71,19 +78,82 @@ const register = async (req, res) => {
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
-    };
+};
 
-    const getUsers = async (req, res) => {
+const getUserProfile = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id).select('-password');
+        if (user) {
+            res.json(user);
+        } else {
+            res.status(404).json({ message: 'User not found' });
+        }
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const updateUserProfile = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+
+        if (!user) {
+            return res.status(404).json({ message: 'User not found' });
+        }
+
+        // Independently update fields if provided
+        if (req.body.name !== undefined && req.body.name.trim() !== '') {
+            user.name = req.body.name.trim();
+        }
+
+        if (req.body.email !== undefined && req.body.email.trim() !== '') {
+            const newEmail = req.body.email.toLowerCase().trim();
+            if (newEmail !== user.email) {
+                const emailExists = await User.findOne({ email: newEmail });
+                if (emailExists) {
+                    return res.status(400).json({ message: 'Email is already in use by another account' });
+                }
+                user.email = newEmail;
+            }
+        }
+
+        if (req.body.password && req.body.password.trim() !== '') {
+            const salt = await bcrypt.genSalt(10);
+            user.password = await bcrypt.hash(req.body.password.trim(), salt);
+        }
+
+        if (req.body.avatar !== undefined) {
+            user.avatar = req.body.avatar;
+        }
+
+        const updatedUser = await user.save();
+
+        res.json({
+            _id: updatedUser._id,
+            name: updatedUser.name,
+            email: updatedUser.email,
+            role: updatedUser.role,
+            avatar: updatedUser.avatar || '',
+            token: jwt.sign({ id: updatedUser._id }, process.env.JWT_SECRET, { expiresIn: '30d' })
+        });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const getUsers = async (req, res) => {
     try {
         const users = await User.find().select('-password');
         res.json(users);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
-    }
+};
 
-    module.exports = {
-        register,
-        login,
-        getUsers
-    };
+module.exports = {
+    register,
+    login,
+    getUserProfile,
+    updateUserProfile,
+    getUsers
+};

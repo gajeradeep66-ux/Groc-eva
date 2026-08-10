@@ -3,6 +3,8 @@ import { AuthContext } from "../context/AuthContext";
 import { useSelector } from 'react-redux'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
 
+import { getImageUrl } from '../config/api';
+
 const Navbar = () => {
     const { user, logout } = useContext(AuthContext);
     const cartItems = useSelector((state) => state.cart.cartItems);
@@ -88,9 +90,21 @@ const Navbar = () => {
                                 to="/profile" 
                                 className="flex items-center gap-2 py-1.5 px-3 rounded-xl bg-white/5 border border-white/10 hover:border-white/20 transition-all"
                             >
-                                <div className="w-7 h-7 rounded-full bg-linear-to-tr from-blue-600 to-cyan-400 flex items-center justify-center text-white font-extrabold text-xs">
-                                    {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
-                                </div>
+                                {user.avatar ? (
+                                    <img 
+                                        src={getImageUrl(user.avatar)} 
+                                        alt={user.name} 
+                                        className="w-7 h-7 rounded-full object-cover border border-blue-400/50"
+                                        onError={(e) => {
+                                            e.target.onerror = null;
+                                            e.target.style.display = 'none';
+                                        }}
+                                    />
+                                ) : (
+                                    <div className="w-7 h-7 rounded-full bg-linear-to-tr from-blue-600 to-cyan-400 flex items-center justify-center text-white font-extrabold text-xs">
+                                        {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
+                                    </div>
+                                )}
                                 <span className="text-sm font-semibold text-zinc-200">{user.name}</span>
                             </Link>
 
