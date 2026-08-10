@@ -133,55 +133,62 @@ const Checkout = () => {
         let countryStr = '';
 
         try {
-            // 1. Primary Reverse Geocode: BigDataCloud API
-            const bdcRes = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
-            if (bdcRes.ok) {
-                const bdcData = await bdcRes.json();
-                cityStr = bdcData.city || bdcData.locality || bdcData.principalSubdivision || '';
-                countryStr = bdcData.countryName || '';
-                postCodeStr = bdcData.postcode || '';
+            // 1. Primary High-Accuracy Reverse Geocode: OpenStreetMap Nominatim
+            const osmRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`, {
+                headers: { 'User-Agent': 'Groc-eva-App/1.0' }
+            });
 
-                if (bdcData.localityInfo && Array.isArray(bdcData.localityInfo.administrative)) {
-                    const adminNames = bdcData.localityInfo.administrative
-                        .filter(a => a.name && a.name !== countryStr)
-                        .map(a => a.name);
-                    if (adminNames.length > 0) {
-                        streetStr = adminNames.slice(-3).reverse().join(', ');
+            if (osmRes.ok) {
+                const osmData = await osmRes.json();
+                if (osmData && osmData.address) {
+                    const a = osmData.address;
+                    
+                    const streetParts = [
+                        a.building || a.house_number || a.shop,
+                        a.road || a.street || a.amenity,
+                        a.neighbourhood || a.suburb || a.residential
+                    ].filter(Boolean);
+
+                    if (streetParts.length > 0) {
+                        streetStr = streetParts.join(', ');
+                    } else if (osmData.display_name) {
+                        streetStr = osmData.display_name.split(',').slice(0, 3).join(', ');
                     }
-                }
-                if (!streetStr) {
-                    streetStr = [bdcData.locality, bdcData.principalSubdivision].filter(Boolean).join(', ');
+
+                    cityStr = a.city || a.town || a.village || a.suburb || a.county || a.state_district || a.state || '';
+                    postCodeStr = a.postcode || '';
+                    countryStr = a.country || 'India';
                 }
             }
         } catch (e) {
-            console.warn("Primary BDC reverse geocode error:", e);
+            console.warn("Primary OSM reverse geocode error:", e);
         }
 
-        // 2. Secondary Reverse Geocode Fallback: OpenStreetMap Nominatim
-        if (!streetStr || !cityStr || !postCodeStr) {
+        // 2. Secondary Reverse Geocode Fallback: BigDataCloud API
+        if (!streetStr || !cityStr) {
             try {
-                const osmRes = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
-                if (osmRes.ok) {
-                    const osmData = await osmRes.json();
-                    if (osmData && osmData.address) {
-                        const a = osmData.address;
-                        const osmStreet = [
-                            a.building || a.house_number,
-                            a.road || a.street || a.suburb || a.neighbourhood || a.residential || a.amenity
-                        ].filter(Boolean).join(', ');
+                const bdcRes = await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`);
+                if (bdcRes.ok) {
+                    const bdcData = await bdcRes.json();
+                    if (!cityStr) cityStr = bdcData.city || bdcData.locality || bdcData.principalSubdivision || '';
+                    if (!countryStr) countryStr = bdcData.countryName || 'India';
+                    if (!postCodeStr) postCodeStr = bdcData.postcode || '';
 
-                        if (osmStreet) streetStr = osmStreet;
-                        if (!cityStr) cityStr = a.city || a.town || a.village || a.suburb || a.county || a.state_district || a.state || '';
-                        if (!postCodeStr) postCodeStr = a.postcode || '';
-                        if (!countryStr) countryStr = a.country || '';
+                    if (!streetStr && bdcData.localityInfo && Array.isArray(bdcData.localityInfo.administrative)) {
+                        const adminNames = bdcData.localityInfo.administrative
+                            .filter(a => a.name && a.name !== countryStr)
+                            .map(a => a.name);
+                        if (adminNames.length > 0) {
+                            streetStr = adminNames.slice(-3).reverse().join(', ');
+                        }
                     }
                 }
             } catch (e) {
-                console.warn("OSM reverse geocode error:", e);
+                console.warn("Secondary BDC reverse geocode error:", e);
             }
         }
 
-        // Apply strict live location results without hardcoded default values
+        // Apply strict live location results
         setAddress(prev => ({
             fullName: prev.fullName || user?.name || '',
             street: streetStr || `Live Pin Location (${latitude.toFixed(5)}, ${longitude.toFixed(5)})`,
@@ -192,7 +199,7 @@ const Checkout = () => {
 
         setSelectedAddressMode('new');
         setDetectingLocation(false);
-        showToast(`📡 Live Location Detected (Lat: ${latitude.toFixed(4)}, Lon: ${longitude.toFixed(4)} • ±${Math.round(accuracy || 10)}m)`, "success");
+        showToast(`📍 Live Location Found (Lat: ${latitude.toFixed(4)}, Lon: ${longitude.toFixed(4)} • ±${Math.round(accuracy || 10)}m)`, "success");
     };
 
     const handleAutoDetectLocation = () => {
@@ -461,17 +468,17 @@ const Checkout = () => {
                                 </div>
 
                                 {/* High Resolution Interactive Map Embed Container */}
-                                <div className="w-full h-60 rounded-xl overflow-hidden border border-white/10 relative shadow-inner bg-zinc-900">
+                                <div className="w-full h-64 rounded-xl overflow-hidden border border-white/10 relative shadow-inner bg-zinc-900">
                                     {coords ? (
                                         <iframe
-                                            title="Interactive Delivery Map Pin"
+                                            title="Interactive Delivery Map Red Marker Pin"
                                             width="100%"
                                             height="100%"
                                             frameBorder="0"
                                             scrolling="no"
                                             marginHeight="0"
                                             marginWidth="0"
-                                            src={`https://maps.google.com/maps?q=${coords.lat},${coords.lon}&z=17&output=embed`}
+                                            src={`https://www.openstreetmap.org/export/embed.html?bbox=${coords.lon - 0.003},${coords.lat - 0.003},${coords.lon + 0.003},${coords.lat + 0.003}&layer=mapnik&marker=${coords.lat},${coords.lon}`}
                                             className="w-full h-full"
                                         ></iframe>
                                     ) : address.street || address.city ? (
