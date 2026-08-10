@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
+import { getApiUrl } from '../config/api';
 
 const AdminUsers = () => {
     const { user } = useContext(AuthContext);
@@ -16,7 +17,7 @@ const AdminUsers = () => {
         }
         const fetchUsers = async () => {
             try {
-                const res = await fetch('/api/auth/users', {
+                const res = await fetch(getApiUrl('/api/auth/users'), {
                     headers: { Authorization: `Bearer ${user.token}` }
                 });
                 const data = await res.json();

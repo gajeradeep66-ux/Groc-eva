@@ -2,6 +2,7 @@ import React, { useEffect, useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl } from '../config/api';
 
 const Profile = () => {
     const { user, logout } = useContext(AuthContext);
@@ -18,7 +19,7 @@ const Profile = () => {
         }
         const fetchMyOrders = async () => {
             try {
-                const res = await fetch('/api/orders/myorders', {
+                const res = await fetch(getApiUrl('/api/orders/myorders'), {
                     headers: { Authorization: `Bearer ${user.token}` }
                 });
                 const data = await res.json();
@@ -160,7 +161,7 @@ const Profile = () => {
                                         {order.items.map((item, idx) => (
                                             <div key={idx} className="flex items-center gap-2 bg-[#111827] px-3 py-2 rounded-xl border border-white/5 text-xs">
                                                 {item.imageUrl && (
-                                                    <img src={item.imageUrl} alt={item.name} className="w-6 h-6 rounded object-cover" />
+                                                    <img src={getImageUrl(item.imageUrl)} alt={item.name} className="w-6 h-6 rounded object-cover" />
                                                 )}
                                                 <span className="text-zinc-200 font-semibold">{item.name}</span>
                                                 <span className="text-blue-400 font-bold">x{item.qty}</span>

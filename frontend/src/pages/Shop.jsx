@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import ProductCard from '../components/ProductCard';
 import { useSearchParams } from 'react-router-dom';
+import { getApiUrl } from '../config/api';
 
 const Shop = () => {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -15,7 +16,7 @@ const Shop = () => {
     useEffect(() => {
         const fetchProducts = async () => {
             try {
-                const res = await fetch('/api/products');
+                const res = await fetch(getApiUrl('/api/products'));
                 const data = await res.json();
                 if (Array.isArray(data)) {
                     setProducts(data);

@@ -2,6 +2,7 @@ import React, { useEffect, useState, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl } from '../config/api';
 
 const EditProduct = () => {
     const { id } = useParams();
@@ -27,7 +28,7 @@ const EditProduct = () => {
         }
         const fetchProduct = async () => {
             try {
-                const res = await fetch(`/api/products/${id}`);
+                const res = await fetch(getApiUrl(`/api/products/${id}`));
                 const data = await res.json();
                 if (res.ok) {
                     setFormData({
@@ -61,7 +62,7 @@ const EditProduct = () => {
         if (image) data.append('image', image);
 
         try {
-            const res = await fetch(`/api/products/${id}`, {
+            const res = await fetch(getApiUrl(`/api/products/${id}`), {
                 method: "PUT",
                 headers: { Authorization: `Bearer ${user.token}` },
                 body: data

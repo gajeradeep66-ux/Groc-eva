@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { addToCart } from '../redux/cartSlice';
 import { useToast } from '../context/ToastContext';
+import { getImageUrl } from '../config/api';
 
 const ProductCard = ({ product }) => {
     const dispatch = useDispatch();
@@ -20,7 +21,7 @@ const ProductCard = ({ product }) => {
             productId: product._id,
             name: product.name,
             price: product.price,
-            imageUrl: product.imageUrl || placeholder,
+            imageUrl: getImageUrl(product.imageUrl) || placeholder,
             qty: 1
         }));
         showToast(`Added 1x ${product.name} to cart!`, 'success');
@@ -52,7 +53,7 @@ const ProductCard = ({ product }) => {
             {/* Product Image Link */}
             <Link to={`/product/${product._id}`} className="block relative overflow-hidden bg-[#1f2937]/50 aspect-4/3">
                 <img
-                    src={product.imageUrl || placeholder}
+                    src={getImageUrl(product.imageUrl) || placeholder}
                     alt={product.name}
                     className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-108"
                     loading="lazy"

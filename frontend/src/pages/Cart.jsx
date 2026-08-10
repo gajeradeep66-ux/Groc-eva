@@ -3,6 +3,7 @@ import { useSelector, useDispatch } from 'react-redux';
 import { Link, useNavigate } from 'react-router-dom';
 import { removeFromCart, addToCart, clearCart } from '../redux/cartSlice';
 import { useToast } from '../context/ToastContext';
+import { getImageUrl } from '../config/api';
 
 const Cart = () => {
     const cartItems = useSelector((state) => state.cart.cartItems);
@@ -98,7 +99,7 @@ const Cart = () => {
                             >
                                 <div className="flex items-center gap-4 w-full sm:w-auto">
                                     <img
-                                        src={item.imageUrl}
+                                        src={getImageUrl(item.imageUrl)}
                                         alt={item.name}
                                         className="w-20 h-20 object-cover rounded-xl bg-zinc-800 border border-white/5"
                                         onError={(e) => {

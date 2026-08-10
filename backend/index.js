@@ -12,7 +12,9 @@ app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
-const PORT = process.env.PORT || 9095;
+app.get('/', (req, res) => {
+    res.json({ message: 'Groc-eva Backend API is running successfully' });
+});
 
 app.use('/api/auth', require('./routes/authRoutes'));
 app.use('/api/products', require('./routes/productRoutes'));

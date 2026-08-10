@@ -3,6 +3,7 @@ import { useParams, Link } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
 import { addToCart } from '../redux/cartSlice';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl, getImageUrl } from '../config/api';
 
 const ProductDetail = () => {
     const { id } = useParams();
@@ -17,7 +18,7 @@ const ProductDetail = () => {
     useEffect(() => {
         const fetchProduct = async () => {
             try {
-                const res = await fetch(`/api/products/${id}`);
+                const res = await fetch(getApiUrl(`/api/products/${id}`));
                 const data = await res.json();
                 setProduct(data);
             } catch (error) {
@@ -71,7 +72,7 @@ const ProductDetail = () => {
                 {/* Product Image Display */}
                 <div className="rounded-2xl overflow-hidden bg-[#1f2937]/50 border border-white/5 relative aspect-square flex items-center justify-center">
                     <img
-                        src={product.imageUrl || placeholder}
+                        src={getImageUrl(product.imageUrl) || placeholder}
                         alt={product.name}
                         className="w-full h-full object-cover"
                         onError={(e) => {

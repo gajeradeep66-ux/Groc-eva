@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ProductCard from '../components/ProductCard';
 import { Link } from 'react-router-dom';
+import { getApiUrl } from '../config/api';
 
 const Home = () => {
     const [products, setProducts] = useState([]);
@@ -12,7 +13,7 @@ const Home = () => {
     useEffect(() => {
         const fetchProducts = async () => {
             try {
-                const res = await fetch('/api/products');
+                const res = await fetch(getApiUrl('/api/products'));
                 const data = await res.json();
                 if (Array.isArray(data)) {
                     setProducts(data.slice(0, 8));

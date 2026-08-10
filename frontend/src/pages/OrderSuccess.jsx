@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useContext } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
+import { getApiUrl, getImageUrl } from '../config/api';
 
 const OrderSuccess = () => {
     const location = useLocation();
@@ -17,7 +18,7 @@ const OrderSuccess = () => {
                 return;
             }
             try {
-                const res = await fetch('/api/orders/myorders', {
+                const res = await fetch(getApiUrl('/api/orders/myorders'), {
                     headers: { Authorization: `Bearer ${user.token}` }
                 });
                 const data = await res.json();
@@ -172,7 +173,7 @@ const OrderSuccess = () => {
                                         {order.items.map((item, idx) => (
                                             <div key={idx} className="flex items-center gap-2 bg-[#111827] px-3 py-2 rounded-xl border border-white/5 text-xs">
                                                 {item.imageUrl && (
-                                                    <img src={item.imageUrl} alt={item.name} className="w-6 h-6 rounded object-cover" />
+                                                    <img src={getImageUrl(item.imageUrl)} alt={item.name} className="w-6 h-6 rounded object-cover" />
                                                 )}
                                                 <span className="text-zinc-200 font-medium">{item.name}</span>
                                                 <span className="text-blue-400 font-bold">x{item.qty}</span>

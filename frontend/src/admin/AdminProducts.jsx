@@ -2,6 +2,7 @@ import React, { useEffect, useContext, useState } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl, getImageUrl } from '../config/api';
 
 const AdminProducts = () => {
     const { user } = useContext(AuthContext);
@@ -21,7 +22,7 @@ const AdminProducts = () => {
         }
         const fetchProducts = async () => {
             try {
-                const res = await fetch('/api/products');
+                const res = await fetch(getApiUrl('/api/products'));
                 const data = await res.json();
                 setProducts(Array.isArray(data) ? data : []);
             } catch (err) {
@@ -49,7 +50,7 @@ const AdminProducts = () => {
     const handleDelete = async (id, name) => {
         if (window.confirm(`Are you sure you want to delete product "${name}"?`)) {
             try {
-                const res = await fetch(`/api/products/${id}`, {
+                const res = await fetch(getApiUrl(`/api/products/${id}`), {
                     method: "DELETE",
                     headers: { Authorization: `Bearer ${user.token}` }
                 });
@@ -257,7 +258,7 @@ const AdminProducts = () => {
                                         <td className="py-4 px-6 font-semibold text-white">
                                             <div className="flex items-center gap-3">
                                                 <img 
-                                                    src={p.imageUrl || "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80"} 
+                                                    src={getImageUrl(p.imageUrl) || "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80"} 
                                                     alt={p.name} 
                                                     className="w-10 h-10 rounded-lg object-cover bg-zinc-800 border border-white/5" 
                                                     onError={(e) => {

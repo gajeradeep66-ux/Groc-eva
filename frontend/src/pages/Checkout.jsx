@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { AuthContext } from '../context/AuthContext';
 import { clearCart } from '../redux/cartSlice';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl, getImageUrl } from '../config/api';
 
 const Checkout = () => {
     const { user } = useContext(AuthContext);
@@ -43,7 +44,7 @@ const Checkout = () => {
     const handleSaveOrder = async (pMethod, pStatus, pId) => {
         setSubmitting(true);
         try {
-            const saveOrderRes = await fetch('/api/orders', {
+            const saveOrderRes = await fetch(getApiUrl('/api/orders'), {
                 method: "POST",
                 headers: { 
                     "Content-Type": "application/json", 
@@ -381,7 +382,7 @@ const Checkout = () => {
                             {cartItems.map((item) => (
                                 <div key={item.productId} className="flex justify-between items-center text-xs">
                                     <div className="flex items-center gap-2">
-                                        <img src={item.imageUrl} alt={item.name} className="w-8 h-8 rounded-lg object-cover bg-zinc-800" />
+                                        <img src={getImageUrl(item.imageUrl)} alt={item.name} className="w-8 h-8 rounded-lg object-cover bg-zinc-800" />
                                         <span className="text-zinc-300 font-medium line-clamp-1">{item.name} x {item.qty}</span>
                                     </div>
                                     <span className="text-blue-400 font-bold">${(item.price * item.qty).toFixed(2)}</span>

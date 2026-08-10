@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import { AuthContext } from '../context/AuthContext';
 import { useNavigate, Link } from 'react-router-dom';
 import { useToast } from '../context/ToastContext';
+import { getApiUrl } from '../config/api';
 
 const AddProduct = () => {
     const { user } = useContext(AuthContext);
@@ -41,7 +42,7 @@ const AddProduct = () => {
         if (image) data.append('image', image);
 
         try {
-            const res = await fetch('/api/products', {
+            const res = await fetch(getApiUrl('/api/products'), {
                 method: 'POST',
                 headers: { Authorization: `Bearer ${user.token}` },
                 body: data
