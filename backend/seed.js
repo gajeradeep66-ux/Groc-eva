@@ -754,7 +754,7 @@ const importData = async () => {
 
         // Ensure default admin user exists
         const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash('admin#123%456%789', salt);
+        const hashedPassword = await bcrypt.hash('admin#4545', salt);
 
         await User.findOneAndUpdate(
             { email: 'admin@groceva.com' },
