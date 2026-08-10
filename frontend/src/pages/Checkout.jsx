@@ -13,6 +13,12 @@ const Checkout = () => {
     const navigate = useNavigate();
     const { showToast } = useToast();
 
+    // Address & Saved Addresses State
+    const [savedAddresses, setSavedAddresses] = useState([]);
+    const [selectedAddressMode, setSelectedAddressMode] = useState('saved'); // 'saved' or 'new'
+    const [selectedAddressId, setSelectedAddressId] = useState(null);
+    const [saveAddressToProfile, setSaveAddressToProfile] = useState(true);
+
     const [address, setAddress] = useState({
         fullName: user?.name || '',
         street: '',
@@ -20,6 +26,11 @@ const Checkout = () => {
         postalCode: '',
         country: 'India'
     });
+
+    // Maps & GPS Geolocation State
+    const [detectingLocation, setDetectingLocation] = useState(false);
+    const [coords, setCoords] = useState(null); // { lat, lon }
+    const [showMap, setShowMap] = useState(false);
 
     // Payment method state: 'Online' or 'Cash on Delivery'
     const [paymentMethod, setPaymentMethod] = useState('Online');
@@ -29,6 +40,146 @@ const Checkout = () => {
     const [submitting, setSubmitting] = useState(false);
 
     const totalPrice = cartItems.reduce((acc, item) => acc + (Number(item.price) || 0) * (Number(item.qty) || 1), 0);
+
+    // Load saved user addresses from profile & previous orders
+    useEffect(() => {
+        const loadAddresses = async () => {
+            const list = [];
+            // 1. From User profile addresses
+            if (user?.addresses && Array.isArray(user.addresses) && user.addresses.length > 0) {
+                user.addresses.forEach(a => list.push({ ...a, source: 'profile' }));
+            }
+
+            // 2. Also fetch past order addresses if available
+            if (user?.token) {
+                try {
+                    const res = await fetch(getApiUrl('/api/orders/myorders'), {
+                        headers: { Authorization: `Bearer ${user.token}` }
+                    });
+                    if (res.ok) {
+                        const orders = await res.json();
+                        if (Array.isArray(orders)) {
+                            orders.forEach(ord => {
+                                if (ord.address && ord.address.street) {
+                                    const exists = list.some(a => a.street === ord.address.street && a.city === ord.address.city);
+                                    if (!exists) {
+                                        list.push({
+                                            _id: `ord_${ord._id}`,
+                                            label: 'Recent Order',
+                                            fullName: ord.address.fullName || user.name,
+                                            street: ord.address.street,
+                                            city: ord.address.city,
+                                            postalCode: ord.address.postalCode,
+                                            country: ord.address.country || 'India',
+                                            source: 'order'
+                                        });
+                                    }
+                                }
+                            });
+                        }
+                    }
+                } catch (e) {
+                    console.error("Error fetching order addresses:", e);
+                }
+            }
+
+            setSavedAddresses(list);
+            if (list.length > 0) {
+                setSelectedAddressMode('saved');
+                setSelectedAddressId(list[0]._id || 0);
+                setAddress({
+                    fullName: list[0].fullName || user?.name || '',
+                    street: list[0].street || '',
+                    city: list[0].city || '',
+                    postalCode: list[0].postalCode || '',
+                    country: list[0].country || 'India'
+                });
+            } else {
+                setSelectedAddressMode('new');
+            }
+        };
+
+        loadAddresses();
+    }, [user]);
+
+    // Handle picking a saved address card
+    const handleSelectSavedAddress = (addr) => {
+        setSelectedAddressId(addr._id);
+        setSelectedAddressMode('saved');
+        setAddress({
+            fullName: addr.fullName || user?.name || '',
+            street: addr.street || '',
+            city: addr.city || '',
+            postalCode: addr.postalCode || '',
+            country: addr.country || 'India'
+        });
+        showToast(`Selected saved address: ${addr.street}, ${addr.city}`, "info");
+    };
+
+    // Auto-detect Location via Browser GPS & Reverse Geocoding
+    const handleAutoDetectLocation = () => {
+        if (!navigator.geolocation) {
+            showToast("Geolocation is not supported by your browser.", "error");
+            return;
+        }
+
+        setDetectingLocation(true);
+        showToast("Accessing GPS device location...", "info");
+
+        navigator.geolocation.getCurrentPosition(
+            async (position) => {
+                const { latitude, longitude } = position.coords;
+                setCoords({ lat: latitude, lon: longitude });
+                setShowMap(true);
+
+                try {
+                    // Reverse Geocoding using OpenStreetMap Nominatim
+                    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`);
+                    const data = await res.json();
+                    
+                    if (data && data.address) {
+                        const addrData = data.address;
+                        const detectedStreet = [
+                            addrData.building || addrData.house_number,
+                            addrData.road || addrData.suburb || addrData.neighbourhood
+                        ].filter(Boolean).join(', ') || data.display_name.split(',').slice(0, 2).join(',');
+
+                        const detectedCity = addrData.city || addrData.town || addrData.village || addrData.state_district || addrData.county || '';
+                        const detectedPostcode = addrData.postcode || '';
+                        const detectedCountry = addrData.country || 'India';
+
+                        setAddress(prev => ({
+                            ...prev,
+                            street: detectedStreet || prev.street,
+                            city: detectedCity || prev.city,
+                            postalCode: detectedPostcode || prev.postalCode,
+                            country: detectedCountry || prev.country
+                        }));
+
+                        setSelectedAddressMode('new');
+                        showToast("📍 Location auto-detected via GPS & Maps!", "success");
+                    } else {
+                        showToast("Location detected! Please verify address details below.", "info");
+                    }
+                } catch (err) {
+                    console.error("Reverse geocoding error:", err);
+                    showToast("GPS coordinates acquired. Please complete city and postal code.", "info");
+                } finally {
+                    setDetectingLocation(false);
+                }
+            },
+            (error) => {
+                console.error("Geolocation error:", error);
+                setDetectingLocation(false);
+                if (error.code === error.PERMISSION_DENIED) {
+                    showToast("Location permission denied. Please enter address manually.", "error");
+                } else {
+                    showToast("Could not fetch location. Please enter manually.", "error");
+                }
+            },
+            { enableHighAccuracy: true, timeout: 10000 }
+        );
+    };
 
     // Generate random scanner reference ID on mount or when requested
     const generateNewScannerRef = () => {
@@ -63,7 +214,8 @@ const Checkout = () => {
                     address, 
                     paymentMethod: pMethod,
                     paymentStatus: pStatus,
-                    paymentId: pId
+                    paymentId: pId,
+                    saveAddress: saveAddressToProfile
                 })
             });
 
@@ -105,6 +257,7 @@ const Checkout = () => {
     };
 
     const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=300x300&data=upi://pay?pa=groceva@upi&pn=Groc-eva%20Store&am=${totalPrice.toFixed(2)}&tr=${scannerRef}`;
+    const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${address.street}, ${address.city}, ${address.postalCode}, ${address.country}`)}`;
 
     const inputClass = "w-full px-4 py-3.5 bg-[#111827] border border-white/10 rounded-2xl text-white placeholder-zinc-500 text-sm outline-none focus:border-blue-400 focus:ring-2 focus:ring-blue-400/20 transition-all";
 
@@ -133,12 +286,168 @@ const Checkout = () => {
                 {/* Form & Payment Method Column (Left) */}
                 <div className="lg:col-span-7 xl:col-span-8 space-y-6">
                     
-                    {/* Shipping Address */}
+                    {/* Shipping Address Container */}
                     <div className="p-6 sm:p-8 rounded-3xl glass-card border border-white/10 space-y-6">
-                        <h3 className="text-xl font-bold text-white flex items-center gap-2">
-                            <span>📍 Shipping & Delivery Address</span>
-                        </h3>
+                        
+                        {/* Section Title & Map/GPS Buttons */}
+                        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 pb-4 border-b border-white/10">
+                            <div>
+                                <h3 className="text-xl font-bold text-white flex items-center gap-2">
+                                    <span>📍 Shipping & Delivery Address</span>
+                                </h3>
+                                <p className="text-xs text-zinc-400 mt-0.5">Select a saved address or detect location via Google Maps</p>
+                            </div>
 
+                            {/* Direct GPS / Google Maps Action Buttons */}
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <button
+                                    type="button"
+                                    onClick={handleAutoDetectLocation}
+                                    disabled={detectingLocation}
+                                    className="py-2 px-3.5 rounded-xl bg-blue-500/15 border border-blue-500/30 text-blue-400 text-xs font-extrabold hover:bg-blue-500/25 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                                >
+                                    <span>{detectingLocation ? '🔄 Detecting GPS...' : '📍 Auto-Detect GPS'}</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMap(!showMap)}
+                                    className={`py-2 px-3.5 rounded-xl border text-xs font-extrabold transition-all flex items-center gap-1.5 cursor-pointer ${
+                                        showMap 
+                                            ? 'bg-emerald-500 text-white border-emerald-400 shadow-md' 
+                                            : 'bg-white/5 border-white/10 text-zinc-300 hover:text-white hover:bg-white/10'
+                                    }`}
+                                >
+                                    <span>{showMap ? '✖ Hide Map' : '🗺️ Pick on Google Map'}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* Interactive Google Maps / OpenStreetMap Embed Box */}
+                        {showMap && (
+                            <div className="p-4 rounded-2xl bg-[#090e18] border border-blue-500/30 space-y-3 animate-fadeIn">
+                                <div className="flex justify-between items-center text-xs">
+                                    <span className="font-extrabold text-blue-400 flex items-center gap-1.5">
+                                        <span className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></span>
+                                        Interactive Google Maps Location Pin
+                                    </span>
+                                    <a
+                                        href={googleMapsUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="text-emerald-400 font-bold hover:underline flex items-center gap-1"
+                                    >
+                                        <span>Open in Google Maps App ↗</span>
+                                    </a>
+                                </div>
+
+                                <div className="w-full h-56 rounded-xl overflow-hidden border border-white/10 relative shadow-inner">
+                                    {coords ? (
+                                        <iframe
+                                            title="Interactive Delivery Map"
+                                            width="100%"
+                                            height="100%"
+                                            frameBorder="0"
+                                            scrolling="no"
+                                            marginHeight="0"
+                                            marginWidth="0"
+                                            src={`https://maps.google.com/maps?q=${coords.lat},${coords.lon}&z=16&output=embed`}
+                                            className="w-full h-full"
+                                        ></iframe>
+                                    ) : address.street || address.city ? (
+                                        <iframe
+                                            title="Interactive Delivery Map Search"
+                                            width="100%"
+                                            height="100%"
+                                            frameBorder="0"
+                                            scrolling="no"
+                                            marginHeight="0"
+                                            marginWidth="0"
+                                            src={`https://maps.google.com/maps?q=${encodeURIComponent(`${address.street}, ${address.city}, ${address.country}`)}&z=15&output=embed`}
+                                            className="w-full h-full"
+                                        ></iframe>
+                                    ) : (
+                                        <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-900 text-zinc-400 text-xs gap-2 p-4 text-center">
+                                            <span>📍 Click "Auto-Detect GPS" or type an address to preview interactive location map</span>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Mode Selector Tabs: Saved Addresses vs Add New Address */}
+                        <div className="flex items-center gap-3 border-b border-white/10 pb-2">
+                            {savedAddresses.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedAddressMode('saved')}
+                                    className={`py-2 px-4 rounded-xl text-xs font-extrabold transition-all ${
+                                        selectedAddressMode === 'saved'
+                                            ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/25'
+                                            : 'bg-white/5 text-zinc-400 hover:text-white border border-white/5'
+                                    }`}
+                                >
+                                    <span>📋 Select Saved Address ({savedAddresses.length})</span>
+                                </button>
+                            )}
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedAddressMode('new');
+                                    setSelectedAddressId(null);
+                                }}
+                                className={`py-2 px-4 rounded-xl text-xs font-extrabold transition-all ${
+                                    selectedAddressMode === 'new'
+                                        ? 'bg-blue-500 text-white shadow-lg shadow-blue-500/25'
+                                        : 'bg-white/5 text-zinc-400 hover:text-white border border-white/5'
+                                }`}
+                            >
+                                <span>➕ Enter New Address</span>
+                            </button>
+                        </div>
+
+                        {/* Tab 1: Saved Addresses Selector Cards */}
+                        {selectedAddressMode === 'saved' && savedAddresses.length > 0 ? (
+                            <div className="space-y-3 animate-fadeIn">
+                                <span className="text-xs font-bold text-zinc-400 block">Choose from your saved locations:</span>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                    {savedAddresses.map((addr) => {
+                                        const isSelected = selectedAddressId === addr._id;
+                                        return (
+                                            <div
+                                                key={addr._id}
+                                                onClick={() => handleSelectSavedAddress(addr)}
+                                                className={`p-4 rounded-2xl cursor-pointer border transition-all duration-300 relative space-y-2 ${
+                                                    isSelected
+                                                        ? 'bg-blue-500/15 border-blue-400 shadow-[0_0_20px_rgba(59,130,246,0.25)]'
+                                                        : 'bg-white/5 border-white/10 hover:border-white/20'
+                                                }`}
+                                            >
+                                                <div className="flex items-center justify-between">
+                                                    <span className="text-xs font-black text-blue-400 uppercase tracking-wider bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-full">
+                                                        🏷️ {addr.label || 'Home'}
+                                                    </span>
+                                                    <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                                        isSelected ? 'border-blue-400 bg-blue-400' : 'border-zinc-500'
+                                                    }`}>
+                                                        {isSelected && <div className="w-1.5 h-1.5 rounded-full bg-black"></div>}
+                                                    </div>
+                                                </div>
+
+                                                <div>
+                                                    <span className="text-sm font-bold text-white block">{addr.fullName || user?.name}</span>
+                                                    <span className="text-xs text-zinc-300 block line-clamp-1">{addr.street}</span>
+                                                    <span className="text-[11px] text-zinc-400 block">{addr.city}, {addr.postalCode} • {addr.country || 'India'}</span>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {/* Address Input Form (Always displayed or when 'new' / editing) */}
                         <div className="space-y-4">
                             <div>
                                 <label className="block text-xs font-bold text-zinc-400 mb-1.5">Full Name</label>
@@ -147,7 +456,10 @@ const Checkout = () => {
                                     placeholder="John Doe"
                                     required
                                     value={address.fullName}
-                                    onChange={(e) => setAddress({ ...address, fullName: e.target.value })}
+                                    onChange={(e) => {
+                                        setSelectedAddressMode('new');
+                                        setAddress({ ...address, fullName: e.target.value });
+                                    }}
                                     className={inputClass}
                                 />
                             </div>
@@ -159,7 +471,10 @@ const Checkout = () => {
                                     placeholder="123 Organic Street, Suite 4B"
                                     required
                                     value={address.street}
-                                    onChange={(e) => setAddress({ ...address, street: e.target.value })}
+                                    onChange={(e) => {
+                                        setSelectedAddressMode('new');
+                                        setAddress({ ...address, street: e.target.value });
+                                    }}
                                     className={inputClass}
                                 />
                             </div>
@@ -172,7 +487,10 @@ const Checkout = () => {
                                         placeholder="Mumbai / New York"
                                         required
                                         value={address.city}
-                                        onChange={(e) => setAddress({ ...address, city: e.target.value })}
+                                        onChange={(e) => {
+                                            setSelectedAddressMode('new');
+                                            setAddress({ ...address, city: e.target.value });
+                                        }}
                                         className={inputClass}
                                     />
                                 </div>
@@ -183,7 +501,10 @@ const Checkout = () => {
                                         placeholder="400001"
                                         required
                                         value={address.postalCode}
-                                        onChange={(e) => setAddress({ ...address, postalCode: e.target.value })}
+                                        onChange={(e) => {
+                                            setSelectedAddressMode('new');
+                                            setAddress({ ...address, postalCode: e.target.value });
+                                        }}
                                         className={inputClass}
                                     />
                                 </div>
@@ -196,11 +517,29 @@ const Checkout = () => {
                                     placeholder="India"
                                     required
                                     value={address.country}
-                                    onChange={(e) => setAddress({ ...address, country: e.target.value })}
+                                    onChange={(e) => {
+                                        setSelectedAddressMode('new');
+                                        setAddress({ ...address, country: e.target.value });
+                                    }}
                                     className={inputClass}
                                 />
                             </div>
+
+                            {/* Save Address to Profile Checkbox */}
+                            <div className="flex items-center gap-2 pt-1">
+                                <input
+                                    type="checkbox"
+                                    id="saveAddressCheck"
+                                    checked={saveAddressToProfile}
+                                    onChange={(e) => setSaveAddressToProfile(e.target.checked)}
+                                    className="w-4 h-4 rounded border-white/20 bg-[#111827] text-blue-500 focus:ring-blue-400 cursor-pointer"
+                                />
+                                <label htmlFor="saveAddressCheck" className="text-xs text-zinc-300 font-semibold cursor-pointer select-none">
+                                    Save this address to my account profile for future 1-click checkout
+                                </label>
+                            </div>
                         </div>
+
                     </div>
 
                     {/* Payment Method Selector */}

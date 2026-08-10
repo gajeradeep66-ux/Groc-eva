@@ -339,6 +339,46 @@ const Profile = () => {
                 </div>
             )}
 
+            {/* Saved Delivery Addresses Section */}
+            <div className="p-8 rounded-3xl glass-card border border-white/10 space-y-6">
+                <div className="flex justify-between items-center pb-4 border-b border-white/10 flex-wrap gap-2">
+                    <div>
+                        <h2 className="text-2xl font-extrabold text-white tracking-tight">
+                            Saved <span className="text-blue-400">Delivery Addresses</span>
+                        </h2>
+                        <p className="text-sm text-zinc-400">Manage your saved addresses for 1-click checkout</p>
+                    </div>
+                </div>
+
+                {user.addresses && user.addresses.length > 0 ? (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {user.addresses.map((addr) => (
+                            <div key={addr._id} className="p-5 rounded-2xl bg-[#111827] border border-white/10 space-y-2 relative group hover:border-blue-400/40 transition-all">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-xs font-black text-blue-400 uppercase tracking-wider bg-blue-500/10 border border-blue-500/20 px-2.5 py-0.5 rounded-full">
+                                        🏷️ {addr.label || 'Home'}
+                                    </span>
+                                    {addr.isDefault && (
+                                        <span className="text-[10px] font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-full">
+                                            Default
+                                        </span>
+                                    )}
+                                </div>
+                                <div>
+                                    <span className="text-sm font-extrabold text-white block">{addr.fullName || user.name}</span>
+                                    <span className="text-xs text-zinc-300 block">{addr.street}</span>
+                                    <span className="text-[11px] text-zinc-400 block">{addr.city}, {addr.postalCode} • {addr.country || 'India'}</span>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : (
+                    <div className="p-6 rounded-2xl bg-white/5 border border-white/10 text-center space-y-2">
+                        <span className="text-xs text-zinc-400 block">No saved addresses yet. Addresses used during checkout will automatically save here.</span>
+                    </div>
+                )}
+            </div>
+
             {/* Order History Section */}
             <div className="space-y-6">
                 <div className="flex justify-between items-center pb-4 border-b border-white/10">

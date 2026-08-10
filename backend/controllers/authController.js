@@ -44,6 +44,7 @@ const register = async (req, res) => {
                 email: user.email,
                 role: user.role,
                 avatar: user.avatar || '',
+                addresses: user.addresses || [],
                 token: jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '30d' }),
                 otp
             });
@@ -70,6 +71,7 @@ const login = async (req, res) => {
                 email: user.email,
                 role: user.role,
                 avatar: user.avatar || '',
+                addresses: user.addresses || [],
                 token: jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: '30d' })
             });
         } else {
@@ -134,8 +136,50 @@ const updateUserProfile = async (req, res) => {
             email: updatedUser.email,
             role: updatedUser.role,
             avatar: updatedUser.avatar || '',
+            addresses: updatedUser.addresses || [],
             token: jwt.sign({ id: updatedUser._id }, process.env.JWT_SECRET, { expiresIn: '30d' })
         });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const addAddress = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+
+        const { label, fullName, street, city, postalCode, country, isDefault } = req.body;
+        
+        if (isDefault) {
+            user.addresses.forEach(addr => addr.isDefault = false);
+        }
+
+        user.addresses.push({
+            label: label || 'Home',
+            fullName: fullName || user.name,
+            street,
+            city,
+            postalCode,
+            country: country || 'India',
+            isDefault: isDefault || user.addresses.length === 0
+        });
+
+        await user.save();
+        res.status(201).json(user.addresses);
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+const deleteAddress = async (req, res) => {
+    try {
+        const user = await User.findById(req.user._id);
+        if (!user) return res.status(404).json({ message: 'User not found' });
+
+        user.addresses = user.addresses.filter(addr => addr._id.toString() !== req.params.addressId);
+        await user.save();
+        res.json(user.addresses);
     } catch (error) {
         res.status(500).json({ message: error.message });
     }
@@ -155,5 +199,7 @@ module.exports = {
     login,
     getUserProfile,
     updateUserProfile,
+    addAddress,
+    deleteAddress,
     getUsers
 };

@@ -22,7 +22,16 @@ const userSchema = new mongoose.Schema({
     avatar: {
         type: String,
         default: ''
-    }
+    },
+    addresses: [{
+        label: { type: String, default: 'Home' },
+        fullName: { type: String },
+        street: { type: String },
+        city: { type: String },
+        postalCode: { type: String },
+        country: { type: String, default: 'India' },
+        isDefault: { type: Boolean, default: false }
+    }]
 }, {
     timestamps: true
 });

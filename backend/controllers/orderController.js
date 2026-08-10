@@ -1,10 +1,11 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const User = require('../models/User');
 const { sendEmail } = require('../utils/sendEmail');
 
 const addOrderItems = async (req, res) => {
     try {
-        const { items, totalAmount, address, paymentId, paymentMethod, paymentStatus } = req.body;
+        const { items, totalAmount, address, paymentId, paymentMethod, paymentStatus, saveAddress } = req.body;
 
         if (!items || items.length === 0)
             return res.status(400).json({ message: 'No order items' });
@@ -25,6 +26,32 @@ const addOrderItems = async (req, res) => {
             userId: req.user._id 
         });
         const createdOrder = await order.save();
+
+        // Optionally save address to user's saved addresses
+        if (saveAddress || req.body.saveAddress !== false) {
+            try {
+                const user = await User.findById(req.user._id);
+                if (user) {
+                    const exists = user.addresses && user.addresses.some(a => 
+                        a.street === address.street && a.city === address.city
+                    );
+                    if (!exists) {
+                        user.addresses.push({
+                            label: 'Home',
+                            fullName: address.fullName || user.name,
+                            street: address.street,
+                            city: address.city,
+                            postalCode: address.postalCode,
+                            country: address.country || 'India',
+                            isDefault: user.addresses.length === 0
+                        });
+                        await user.save();
+                    }
+                }
+            } catch (err) {
+                console.error("Failed to auto-save address to user profile:", err.message);
+            }
+        }
 
         // Update product inventory stock
         for (const item of items) {
