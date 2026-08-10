@@ -1,16 +1,21 @@
 import React from "react";
 import { Link } from 'react-router-dom';
-import { useDispatch } from 'react-redux';
-import { addToCart } from '../redux/cartSlice';
+import { useDispatch, useSelector } from 'react-redux';
+import { addToCart, removeFromCart } from '../redux/cartSlice';
 import { useToast } from '../context/ToastContext';
 import { getImageUrl } from '../config/api';
 
 const ProductCard = ({ product }) => {
     const dispatch = useDispatch();
     const { showToast } = useToast();
+    const cartItems = useSelector((state) => state.cart.cartItems);
+
     const placeholder = "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80";
 
-    const handleQuickAdd = (e) => {
+    const cartItem = cartItems.find((x) => x.productId === product._id);
+    const currentQty = cartItem ? (Number(cartItem.qty) || 0) : 0;
+
+    const handleIncrement = (e) => {
         e.preventDefault();
         e.stopPropagation();
         if (product.stock <= 0) {
@@ -24,7 +29,26 @@ const ProductCard = ({ product }) => {
             imageUrl: getImageUrl(product.imageUrl) || placeholder,
             qty: 1
         }));
-        showToast(`Added 1x ${product.name} to cart!`, 'success');
+        showToast(`Added 1x ${product.name} to cart (${currentQty + 1} in cart)`, 'success');
+    };
+
+    const handleDecrement = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (currentQty <= 1) {
+            dispatch(removeFromCart(product._id));
+            showToast(`Removed ${product.name} from cart`, 'info');
+        } else {
+            dispatch(addToCart({
+                productId: product._id,
+                name: product.name,
+                price: product.price,
+                imageUrl: getImageUrl(product.imageUrl) || placeholder,
+                qty: currentQty - 1,
+                isDirectQty: true
+            }));
+            showToast(`Updated ${product.name} qty to ${currentQty - 1}`, 'info');
+        }
     };
 
     const isLowStock = product.stock > 0 && product.stock <= 10;
@@ -39,7 +63,11 @@ const ProductCard = ({ product }) => {
                     {product.category || 'Grocery'}
                 </span>
                 
-                {isOutOfStock ? (
+                {currentQty > 0 ? (
+                    <span className="bg-blue-500 text-white text-[10px] font-black px-2.5 py-1 rounded-full shadow-lg border border-blue-400/30 animate-fadeIn">
+                        {currentQty} in Cart
+                    </span>
+                ) : isOutOfStock ? (
                     <span className="bg-red-500/90 text-white text-[10px] font-extrabold px-2.5 py-1 rounded-full shadow-lg">
                         Out of Stock
                     </span>
@@ -87,6 +115,7 @@ const ProductCard = ({ product }) => {
                     </div>
 
                     <div className="flex items-center gap-2">
+                        {/* Eye icon detail link */}
                         <Link
                             to={`/product/${product._id}`}
                             className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-zinc-300 hover:text-white border border-white/10 transition-all duration-200"
@@ -98,20 +127,44 @@ const ProductCard = ({ product }) => {
                             </svg>
                         </Link>
 
-                        <button
-                            onClick={handleQuickAdd}
-                            disabled={isOutOfStock}
-                            className={`p-2.5 rounded-xl font-bold transition-all duration-200 shadow-md ${
-                                isOutOfStock
-                                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed border border-zinc-700/50'
-                                    : 'blue-button text-white hover:shadow-blue-500/25 active:scale-95'
-                            }`}
-                            title={isOutOfStock ? "Out of Stock" : "Quick Add to Cart"}
-                        >
-                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
-                            </svg>
-                        </button>
+                        {currentQty > 0 ? (
+                            /* Dynamic Quantity Control Pill [- QTY +] on Home/Shop Product Cards */
+                            <div className="flex items-center bg-blue-950/80 border border-blue-500/50 rounded-xl p-1 gap-1.5 shadow-lg animate-fadeIn">
+                                <button
+                                    onClick={handleDecrement}
+                                    className="w-7 h-7 rounded-lg bg-blue-500/20 hover:bg-blue-500/40 text-blue-300 hover:text-white flex items-center justify-center font-black text-sm transition-all"
+                                    title="Decrease Quantity"
+                                >
+                                    -
+                                </button>
+                                <span className="text-white font-black text-xs px-1 min-w-[18px] text-center">
+                                    {currentQty}
+                                </span>
+                                <button
+                                    onClick={handleIncrement}
+                                    className="w-7 h-7 rounded-lg bg-blue-500 hover:bg-blue-600 text-white flex items-center justify-center font-black text-sm transition-all shadow-md active:scale-95"
+                                    title="Increase Quantity"
+                                >
+                                    +
+                                </button>
+                            </div>
+                        ) : (
+                            /* Quick Add Button */
+                            <button
+                                onClick={handleIncrement}
+                                disabled={isOutOfStock}
+                                className={`p-2.5 rounded-xl font-bold transition-all duration-200 shadow-md ${
+                                    isOutOfStock
+                                        ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed border border-zinc-700/50'
+                                        : 'blue-button text-white hover:shadow-blue-500/25 active:scale-95'
+                                }`}
+                                title={isOutOfStock ? "Out of Stock" : "Quick Add to Cart"}
+                            >
+                                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4" />
+                                </svg>
+                            </button>
+                        )}
                     </div>
                 </div>
             </div>
