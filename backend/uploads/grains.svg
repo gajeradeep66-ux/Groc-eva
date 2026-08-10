@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400" width="100%" height="100%">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="100%" stop-color="#1e293b" />
+    </linearGradient>
+    <filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="10" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+  <rect width="600" height="400" rx="24" fill="url(#bgGrad)" />
+  <circle cx="300" cy="180" r="110" fill="rgba(255,255,255,0.06)" />
+  <circle cx="300" cy="180" r="85" fill="rgba(255,255,255,0.08)" />
+  <g transform="translate(230, 110) scale(2.8)" filter="url(#glow)">
+    <path d="M12 2L4 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-10-3zm-1 6h2v2h-2V8zm0 4h2v6h-2v-6z" fill="#3b82f6"/>
+  </g>
+  <text x="300" y="325" font-family="system-ui, -apple-system, sans-serif" font-weight="800" font-size="28" fill="#FFFFFF" text-anchor="middle" letter-spacing="1">
+    WHOLE GRAINS & RICE
+  </text>
+  <text x="300" y="355" font-family="system-ui, -apple-system, sans-serif" font-weight="600" font-size="14" fill="rgba(255,255,255,0.7)" text-anchor="middle" letter-spacing="2">
+    100% PURE VEGETARIAN
+  </text>
+</svg>
