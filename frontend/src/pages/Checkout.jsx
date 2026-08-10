@@ -5,6 +5,7 @@ import { AuthContext } from '../context/AuthContext';
 import { clearCart } from '../redux/cartSlice';
 import { useToast } from '../context/ToastContext';
 import { getApiUrl, getImageUrl } from '../config/api';
+import InteractiveMapPicker from '../components/InteractiveMapPicker';
 
 const Checkout = () => {
     const { user } = useContext(AuthContext);
@@ -467,38 +468,13 @@ const Checkout = () => {
                                     </button>
                                 </div>
 
-                                {/* High Resolution Interactive Map Embed Container */}
-                                <div className="w-full h-64 rounded-xl overflow-hidden border border-white/10 relative shadow-inner bg-zinc-900">
-                                    {coords ? (
-                                        <iframe
-                                            title="Interactive Delivery Map Red Marker Pin"
-                                            width="100%"
-                                            height="100%"
-                                            frameBorder="0"
-                                            scrolling="no"
-                                            marginHeight="0"
-                                            marginWidth="0"
-                                            src={`https://www.openstreetmap.org/export/embed.html?bbox=${coords.lon - 0.003},${coords.lat - 0.003},${coords.lon + 0.003},${coords.lat + 0.003}&layer=mapnik&marker=${coords.lat},${coords.lon}`}
-                                            className="w-full h-full"
-                                        ></iframe>
-                                    ) : address.street || address.city ? (
-                                        <iframe
-                                            title="Interactive Delivery Map Search"
-                                            width="100%"
-                                            height="100%"
-                                            frameBorder="0"
-                                            scrolling="no"
-                                            marginHeight="0"
-                                            marginWidth="0"
-                                            src={`https://maps.google.com/maps?q=${encodeURIComponent(`${address.street}, ${address.city}, ${address.country}`)}&z=16&output=embed`}
-                                            className="w-full h-full"
-                                        ></iframe>
-                                    ) : (
-                                        <div className="w-full h-full flex flex-col items-center justify-center text-zinc-400 text-xs gap-2 p-4 text-center">
-                                            <span>📍 Click "Auto-Detect GPS" or search a landmark above to pin exact location on map</span>
-                                        </div>
-                                    )}
-                                </div>
+                                {/* Interactive Drag & Click Location Map Container */}
+                                <InteractiveMapPicker
+                                    initialCoords={coords}
+                                    onLocationSelect={(lat, lon) => {
+                                        processLivePosition({ coords: { latitude: lat, longitude: lon } });
+                                    }}
+                                />
                             </div>
                         )}
 
