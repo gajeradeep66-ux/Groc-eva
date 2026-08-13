@@ -556,7 +556,7 @@ const Checkout = () => {
                                 <label className="block text-xs font-bold text-zinc-400 mb-1.5">Full Name</label>
                                 <input
                                     type="text"
-                                    placeholder="John Doe"
+                                    placeholder="Deep Gajera"
                                     required
                                     value={address.fullName}
                                     onChange={(e) => {
