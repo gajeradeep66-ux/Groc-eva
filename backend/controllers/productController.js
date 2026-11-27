@@ -1,6 +1,32 @@
 const Product = require('../models/Product');
+const cloudinary = require('../config/cloudinary');
 const fs = require('fs');
 const path = require('path');
+
+const resolveUploadedImage = async (file) => {
+    const mimetype = file.mimetype || 'image/jpeg';
+    const dataUri = `data:${mimetype};base64,${file.buffer.toString('base64')}`;
+
+    if (process.env.CLOUDINARY_CLOUD_NAME && process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET) {
+        const result = await cloudinary.uploader.upload(dataUri, { folder: 'groc-eva/products' });
+        return result.secure_url;
+    }
+
+    if (process.env.VERCEL) {
+        if (file.size <= 1.5 * 1024 * 1024) {
+            return dataUri;
+        }
+        throw new Error('Configure Cloudinary credentials for uploading images larger than 1.5MB.');
+    }
+
+    const uploadsDir = path.join(__dirname, '../uploads');
+    await fs.promises.mkdir(uploadsDir, { recursive: true });
+    const uniqueSuffix = Date.now() + '-' + Math.round(Math.random() * 1E9);
+    const ext = path.extname(file.originalname || '') || '.jpg';
+    const filename = `product-${uniqueSuffix}${ext}`;
+    await fs.promises.writeFile(path.join(uploadsDir, filename), file.buffer);
+    return `/uploads/${filename}`;
+};
 
 const getProducts = async (req, res) => {
     try {
@@ -42,7 +68,7 @@ const createProduct = async (req, res) => {
         let imageUrl = defaultCategoryImages[category] || 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=800&q=80';
 
         if (req.file) {
-            imageUrl = `/uploads/${req.file.filename}`;
+            imageUrl = await resolveUploadedImage(req.file);
         } else if (bodyImageUrl) {
             imageUrl = bodyImageUrl;
         }
@@ -80,7 +106,7 @@ const updateProduct = async (req, res) => {
             if (stock !== undefined) product.stock = Number(stock);
 
             if (req.file) {
-                product.imageUrl = `/uploads/${req.file.filename}`;
+                product.imageUrl = await resolveUploadedImage(req.file);
             } else if (bodyImageUrl) {
                 product.imageUrl = bodyImageUrl;
             }

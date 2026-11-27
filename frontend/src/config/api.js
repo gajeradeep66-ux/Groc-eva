@@ -1,4 +1,8 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || 'https://groc-eva-backend.onrender.com').replace(/\/+$/, '');
+const envApiUrl = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '');
+const isRenderHost =
+    typeof window !== 'undefined' && window.location.hostname.toLowerCase().endsWith('.onrender.com');
+
+export const API_BASE_URL = envApiUrl || (isRenderHost ? 'https://groc-eva-backend.onrender.com' : '');
 
 export const getApiUrl = (endpoint = '') => {
     if (!endpoint) return API_BASE_URL;

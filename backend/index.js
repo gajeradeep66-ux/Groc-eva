@@ -5,7 +5,6 @@ const connectDB = require('./config/database');
 const path = require('path');
 
 dotenv.config();
-connectDB();
 
 const app = express();
 const PORT = process.env.PORT || 9095;
@@ -21,7 +20,7 @@ const allowedOrigins = [
 
 app.use(cors({
     origin: function (origin, callback) {
-        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+        if (!origin || allowedOrigins.includes(origin) || allowedOrigins.includes('*') || origin.endsWith('.vercel.app')) {
             return callback(null, true);
         }
         return callback(null, true);
@@ -35,6 +34,24 @@ app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
 app.get('/', (req, res) => {
     res.json({ message: 'Groc-eva Backend API is running successfully' });
+});
+
+app.get('/api/health', async (req, res) => {
+    try {
+        await connectDB();
+        res.status(200).json({ status: 'ok', message: 'Groc-eva API is live' });
+    } catch (error) {
+        res.status(503).json({ status: 'error', message: error.message });
+    }
+});
+
+app.use('/api', async (req, res, next) => {
+    try {
+        await connectDB();
+        next();
+    } catch (error) {
+        res.status(503).json({ message: 'Database connection unavailable', error: error.message });
+    }
 });
 
 app.use('/api/auth', require('./routes/authRoutes'));
@@ -57,4 +74,12 @@ app.use((err, req, res, next) => {
     });
 });
 
-app.listen(PORT, () => { console.log(`Server is running on port ${PORT}`); });
+if (!process.env.VERCEL) {
+    connectDB()
+        .then(() => {
+            app.listen(PORT, () => { console.log(`Server is running on port ${PORT}`); });
+        })
+        .catch(() => {});
+}
+
+module.exports = app;
