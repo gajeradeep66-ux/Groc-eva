@@ -2,7 +2,8 @@
 
 **Groc-Eva** is a modern grocery e-commerce web application that allows users to browse, search, and purchase grocery products online. The platform provides a simple, fast, and user-friendly shopping experience.
 
-🌐 **Live Demo:** https://groc-eva-frontend.onrender.com
+🌐 **Live Demo:** 
+https://groc-eva.vercel.app/
 
 ---
 
@@ -21,7 +22,7 @@
 
 ## 🖼️ Project Preview
 
-> Visit the live website: **https://groc-eva-frontend.onrender.com**
+> Visit the live website: **https://groc-eva.vercel.app/**
 
 ---
 
@@ -43,7 +44,7 @@
 - Mongoose
 
 **Deployment**
-- Render
+- Vercel
 - MongoDB Atlas
 
 ---
